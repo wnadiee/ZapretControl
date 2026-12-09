@@ -10,15 +10,15 @@ namespace ZapretControl
 {
     public class MainForm : Form
     {
-        private static readonly Color Bg = Color.FromArgb(17, 18, 23);
-        private static readonly Color CardBg = Color.FromArgb(26, 28, 35);
-        private static readonly Color CardBorder = Color.FromArgb(40, 43, 53);
-        private static readonly Color TextMain = Color.FromArgb(236, 237, 241);
-        private static readonly Color TextDim = Color.FromArgb(146, 151, 163);
-        private static readonly Color Accent = Color.FromArgb(124, 92, 255);
-        private static readonly Color Green = Color.FromArgb(46, 204, 113);
-        private static readonly Color Red = Color.FromArgb(231, 76, 60);
-        private static readonly Color Yellow = Color.FromArgb(241, 196, 15);
+        private static readonly Color Bg = Ui.Bg;
+        private static readonly Color CardBg = Ui.Card;
+        private static readonly Color CardBorder = Ui.Line;
+        private static readonly Color TextMain = Ui.Text;
+        private static readonly Color TextDim = Ui.TextDim;
+        private static readonly Color Accent = Ui.Green;
+        private static readonly Color Green = Ui.Green;
+        private static readonly Color Red = Ui.Red;
+        private static readonly Color Yellow = Ui.Yellow;
         private readonly bool _dev;
         private string _installDir;
         private List<StrategyInfo> _strategies;
@@ -49,12 +49,11 @@ namespace ZapretControl
         private Panel _tgCard;
         private Label _logTitle;
         private Panel _logPanel;
-        private Button _checksToggle;
+        private ChevronButton _checksToggle;
         private LangToggleButton _langToggle;
         private Label _lblStrategy;
         private Label _lblChecks;
         private Label _lblSettings;
-        private Label _lblLang;
         private Label _lblAppAutostart;
         private Label _lblSvcAutostart;
         private Label _lblPort;
@@ -74,10 +73,9 @@ namespace ZapretControl
         private Button _tgStop;
         private TextBox _tgPortBox;
         private Panel _settingsCard;
-        private ComboBox _gameFilterCombo;
-        private ComboBox _ipsetCombo;
-        private ComboBox _autoUpdateCombo;
-        private ComboBox _langCombo;
+        private SelectBox _gameFilterCombo;
+        private SelectBox _ipsetCombo;
+        private SelectBox _autoUpdateCombo;
         private ToggleSwitch _appAutoToggle;
         private RichTextBox _log;
         private NotifyIcon _tray;
@@ -92,6 +90,7 @@ namespace ZapretControl
             BuildUi();
             LoadInstall();
             RefreshState();
+            RefreshSettings();
             ResumeLayout(false);
             InitTimers();
             InitTray();
@@ -101,7 +100,23 @@ namespace ZapretControl
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            if (!TryAutoStart()) RunChecks();
+            try { BeginInvoke(new Action(ApplyDarkTitleBar)); }
+            catch { }
+            if (_dev)
+            {
+                RunChecks();
+                return;
+            }
+            if (_installDir == null)
+            {
+                Log(Loc.S("Установка zapret не найдена — скачиваю автоматически.", "zapret installation not found - downloading automatically."));
+                AutoInstallZapret();
+            }
+            else if (!TryAutoStart())
+            {
+                RunChecks();
+            }
+            StartTgProxyUpdateCheck();
         }
         private void BuildUi()
         {
@@ -109,7 +124,7 @@ namespace ZapretControl
             ClientSize = new Size(900, 958);
             BackColor = Bg;
             ForeColor = TextMain;
-            Font = new Font("Segoe UI", 9f);
+            Font = Ui.Body(9f, false);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -118,14 +133,14 @@ namespace ZapretControl
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
             UpdateStyles();
             Icon = AppIcon();
-            var title = MakeLabel(this, "ZAPRET", 26, 12, 24f, true, TextMain);
-            title.Font = new Font("Segoe UI Semibold", 24f);
+            var title = MakeLabel(this, "ZAPRET", 24, 12, 23f, true, TextMain);
+            title.Font = Ui.Display(23f);
             _langToggle = new LangToggleButton();
-            _langToggle.SetBounds(586, 19, 92, 34);
+            _langToggle.SetBounds(604, 18, 92, 30);
             _langToggle.Toggled += delegate { ToggleLanguage(); };
             Controls.Add(_langToggle);
             _pill = new StatusPill();
-            _pill.SetBounds(692, 14, 182, 44);
+            _pill.SetBounds(704, 18, 172, 30);
             Controls.Add(_pill);
             BuildServiceCard();
             BuildStrategyCard();
@@ -136,182 +151,174 @@ namespace ZapretControl
         }
         private void BuildServiceCard()
         {
-            var card = CreateCard(26, 78, 848, 140);
+            var card = CreateCard(24, 76, 852, 132);
             _power = new PowerButton();
-            _power.SetBounds(20, 34, 72, 72);
+            _power.SetBounds(24, 34, 64, 64);
             _power.Click += delegate { ToggleService(); };
             card.Controls.Add(_power);
-            _stateLabel = MakeLabel(card, Loc.S("Активен", "Active"), 114, 22, 15f, true, TextMain);
-            _subLabel = MakeLabel(card, Loc.S("Служба zapret", "zapret service"), 116, 54, 9f, false, TextDim);
-            _btnRestart = MakeButton(card, Loc.S("Перезапустить", "Restart"), 560, 22, 150, 32, false);
+            _stateLabel = MakeLabel(card, Loc.S("Активен", "Active"), 108, 30, 17f, true, TextMain);
+            _stateLabel.Font = Ui.Display(17f);
+            _subLabel = MakeLabel(card, Loc.S("Служба zapret", "zapret service"), 110, 62, 8.5f, false, TextDim);
+            _subLabel.Font = Ui.Mono(8.5f);
+            _btnRestart = MakeButton(card, Loc.S("Перезапустить", "Restart"), 568, 26, 130, 32, false);
             _btnRestart.Click += delegate { RestartService(); };
-            var folder = MakeButton(card, Loc.S("Папка", "Folder"), 720, 22, 108, 32, false);
+            var folder = MakeButton(card, Loc.S("Папка", "Folder"), 710, 26, 118, 32, false);
             folder.Click += delegate { OpenInstallFolder(); };
             _folderButton = folder;
-            _lblSvcAutostart = MakeLabel(card, Loc.S("Автозапуск службы", "Service autostart"), 560, 78, 9f, false, TextDim);
+            _lblSvcAutostart = MakeLabel(card, Loc.S("Автозапуск службы", "Service autostart"), 568, 82, 9f, false, TextDim);
             _autoToggle = new ToggleSwitch();
-            _autoToggle.SetBounds(784, 74, 56, 28);
+            _autoToggle.SetBounds(780, 80, 48, 24);
             _autoToggle.CheckedChanged += OnAutoChanged;
             card.Controls.Add(_autoToggle);
             Controls.Add(card);
         }
         private void BuildStrategyCard()
         {
-            var card = CreateCard(26, 230, 848, 96);
-            _lblStrategy = MakeLabel(card, Loc.S("СТРАТЕГИЯ", "STRATEGY"), 20, 12, 8f, true, TextDim);
+            var card = CreateCard(24, 220, 852, 92);
+            _lblStrategy = MakeLabel(card, Loc.S("Стратегия", "Strategy"), 24, 14, 9f, true, Ui.Muted);
             _strategySelector = new StrategySelector();
-            _strategySelector.SetBounds(18, 34, 540, 34);
+            _strategySelector.SetBounds(24, 42, 642, 32);
             _strategySelector.SelectionChanged += delegate { };
             card.Controls.Add(_strategySelector);
-            _btnApply = MakeButton(card, Loc.S("Применить", "Apply"), 572, 34, 150, 34, true);
+            _btnApply = MakeButton(card, Loc.S("Применить", "Apply"), 678, 42, 150, 32, true);
             _applyButton = _btnApply;
             _btnApply.Click += delegate { ApplySelectedStrategy(); };
             Controls.Add(card);
         }
         private void BuildChecksCard()
         {
-            var card = CreateCard(26, 338, 848, 226);
+            var card = CreateCard(24, 324, 852, 224);
             _checksCard = card;
-            _lblChecks = MakeLabel(card, Loc.S("ПРОВЕРКА ДОСТУПА", "ACCESS CHECK"), 20, 12, 8f, true, TextDim);
-            _checksToggle = MakeButton(card, "▲", 788, 8, 40, 28, false);
-            _checksToggle.Font = new Font("Segoe UI", 7.5f);
+            _lblChecks = MakeLabel(card, Loc.S("Проверка доступа", "Access check"), 24, 14, 9f, true, Ui.Muted);
+            _checksToggle = new ChevronButton();
+            _checksToggle.SetBounds(792, 10, 36, 32);
             _checksToggle.Click += delegate { SetChecksExpanded(!_checksExpanded); };
-            _ytDot = AddCheckRow(card, 24, 40, "YouTube", out _ytState);
-            _dcDot = AddCheckRow(card, 24, 70, "Discord", out _dcState);
-            _rbDot = AddCheckRow(card, 24, 100, "Roblox", out _rbState);
+            card.Controls.Add(_checksToggle);
+            _ytDot = AddCheckRow(card, 24, 46, "YouTube", out _ytState);
+            _dcDot = AddCheckRow(card, 24, 74, "Discord", out _dcState);
+            _rbDot = AddCheckRow(card, 24, 102, "Roblox", out _rbState);
             _scDot = AddCheckRow(card, 24, 130, "SoundCloud", out _scState);
-            _tgDot = AddCheckRow(card, 24, 160, "Telegram", out _tgState);
-            _btnCheck = MakeButton(card, Loc.S("Проверить", "Check"), 24, 186, 120, 30, false);
+            _tgDot = AddCheckRow(card, 24, 158, "Telegram", out _tgState);
+            card.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                using (var pen = new Pen(Ui.LineSoft, 1f))
+                {
+                    for (int y = 68; y <= 152; y += 28)
+                        e.Graphics.DrawLine(pen, 24, y, 828, y);
+                }
+            };
+            _btnCheck = MakeButton(card, Loc.S("Проверить", "Check"), 24, 182, 124, 32, false);
             _btnCheck.Click += delegate { RunChecks(); };
             Controls.Add(card);
         }
         private Dot AddCheckRow(Control parent, int x, int y, string name, out Label state)
         {
             var dot = new Dot();
-            dot.SetBounds(x, y + 4, 12, 12);
+            dot.SetBounds(x + 2, y + 6, 10, 10);
             parent.Controls.Add(dot);
-            MakeLabel(parent, name, x + 20, y - 3, 10.5f, true, TextMain);
-            state = MakeLabel(parent, Loc.S("проверка…", "checking…"), x + 176, y - 2, 9f, false, TextDim);
+            var nameLabel = MakeLabel(parent, name, x + 18, y - 6, 10f, true, TextMain);
+            nameLabel.Font = Ui.Body(10f, true);
+            state = MakeLabel(parent, Loc.S("проверка…", "checking…"), 500, y - 7, 9f, false, TextDim);
+            state.AutoSize = false;
+            state.SetBounds(500, y - 7, 328, 22);
+            state.TextAlign = ContentAlignment.MiddleRight;
+            state.Font = Ui.Mono(8.5f);
             return dot;
         }
         internal void SetChecksExpanded(bool expanded)
         {
             _checksExpanded = expanded;
-            int shift = expanded ? 0 : 160;
-            _checksCard.Height = expanded ? 226 : 52;
+            int shift = expanded ? 0 : 168;
+            _checksCard.Height = expanded ? 224 : 56;
             foreach (Control control in _checksCard.Controls)
             {
                 if (control.Top >= 30) control.Visible = expanded;
             }
-            _settingsCard.Top = 562 - shift;
-            _tgCard.Top = 710 - shift;
-            _logTitle.Top = 840 - shift;
-            _logPanel.Top = 860 - shift;
+            _settingsCard.Top = 560 - shift;
+            _tgCard.Top = 700 - shift;
+            _logTitle.Top = 832 - shift;
+            _logPanel.Top = 852 - shift;
             ClientSize = new Size(900, 958 - shift);
-            _checksToggle.Text = expanded ? "▲" : "▼";
-        }
-        private Dot AddCheckRow(Control parent, int y, string name, out Label state)
-        {
-            var dot = new Dot();
-            dot.SetBounds(24, y + 4, 12, 12);
-            parent.Controls.Add(dot);
-            MakeLabel(parent, name, 44, y - 3, 10.5f, true, TextMain);
-            state = MakeLabel(parent, Loc.S("проверка…", "checking…"), 200, y - 2, 9f, false, TextDim);
-            return dot;
+            _checksToggle.Expanded = expanded;
         }
         private void BuildSettingsCard()
         {
-            var card = CreateCard(26, 562, 848, 136);
+            var card = CreateCard(24, 560, 852, 128);
             _settingsCard = card;
-            _lblSettings = MakeLabel(card, Loc.S("НАСТРОЙКИ", "SETTINGS"), 20, 12, 8f, true, TextDim);
-            MakeLabel(card, "Game Filter", 24, 42, 9.5f, true, TextMain);
-            _gameFilterCombo = new ComboBox();
-            _gameFilterCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-            _gameFilterCombo.FlatStyle = FlatStyle.Flat;
-            _gameFilterCombo.BackColor = Color.FromArgb(34, 36, 45);
-            _gameFilterCombo.ForeColor = TextMain;
-            _gameFilterCombo.Items.AddRange(new object[] { "disabled", "all", "tcp", "udp" });
-            _gameFilterCombo.SetBounds(120, 38, 130, 26);
+            _lblSettings = MakeLabel(card, Loc.S("Настройки", "Settings"), 24, 14, 9f, true, Ui.Muted);
+            MakeLabel(card, "Game Filter", 24, 50, 9.5f, false, TextDim);
+            _gameFilterCombo = new SelectBox();
+            _gameFilterCombo.Items.AddRange(new string[] { "disabled", "all", "tcp", "udp" });
+            _gameFilterCombo.SetBounds(116, 44, 140, 32);
             card.Controls.Add(_gameFilterCombo);
-            MakeLabel(card, "IPSet Filter", 282, 42, 9.5f, true, TextMain);
-            _ipsetCombo = new ComboBox();
-            _ipsetCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-            _ipsetCombo.FlatStyle = FlatStyle.Flat;
-            _ipsetCombo.BackColor = Color.FromArgb(34, 36, 45);
-            _ipsetCombo.ForeColor = TextMain;
-            _ipsetCombo.Items.AddRange(new object[] { "loaded", "none", "any" });
-            _ipsetCombo.SetBounds(374, 38, 130, 26);
+            MakeLabel(card, "IPSet Filter", 288, 50, 9.5f, false, TextDim);
+            _ipsetCombo = new SelectBox();
+            _ipsetCombo.Items.AddRange(new string[] { "loaded", "none", "any" });
+            _ipsetCombo.SetBounds(380, 44, 140, 32);
             card.Controls.Add(_ipsetCombo);
-            _autoUpdateCombo = new ComboBox();
-            _autoUpdateCombo.Items.AddRange(new object[] { "disabled", "enabled" });
+            _autoUpdateCombo = new SelectBox();
+            _autoUpdateCombo.Items.AddRange(new string[] { "disabled", "enabled" });
             _autoUpdateCombo.SelectedItem = "disabled";
             _autoUpdateCombo.Visible = false;
-            _lblAppAutostart = MakeLabel(card, Loc.S("Автозапуск приложения", "App autostart"), 430, 92, 9.5f, true, TextMain);
+            _lblAppAutostart = MakeLabel(card, Loc.S("Автозапуск приложения", "App autostart"), 560, 90, 9.5f, false, TextMain);
             _appAutoToggle = new ToggleSwitch();
-            _appAutoToggle.SetBounds(596, 86, 56, 28);
+            _appAutoToggle.SetBounds(780, 86, 48, 24);
             card.Controls.Add(_appAutoToggle);
-            _btnSave = MakeButton(card, Loc.S("Сохранить", "Save"), 24, 84, 150, 34, true);
+            _btnSave = MakeButton(card, Loc.S("Сохранить", "Save"), 24, 82, 132, 32, true);
             _btnSave.Click += delegate { SaveSettings(); };
-            var fakeBtn = MakeButton(card, "Replace fakes", 186, 84, 150, 34, false);
+            var fakeBtn = MakeButton(card, "Replace fakes", 168, 82, 150, 32, false);
             fakeBtn.Click += delegate { ReplaceActiveFakes(); };
             Controls.Add(card);
         }
         private void BuildTelegramCard()
         {
-            var card = CreateCard(26, 710, 848, 114);
+            var card = CreateCard(24, 700, 852, 112);
             _tgCard = card;
-            MakeLabel(card, "TELEGRAM / TgProxy", 20, 12, 8f, true, TextDim);
+            MakeLabel(card, "Telegram / TgProxy", 24, 14, 9f, true, Ui.Muted);
             _tgServiceDot = new Dot();
-            _tgServiceDot.SetBounds(24, 42, 12, 12);
+            _tgServiceDot.SetBounds(26, 48, 10, 10);
             card.Controls.Add(_tgServiceDot);
-            _tgServiceLabel = MakeLabel(card, Loc.S("TgProxy выключен", "TgProxy is off"), 44, 35, 10f, true, TextMain);
-            _lblPort = MakeLabel(card, Loc.S("Порт", "Port"), 24, 74, 9f, false, TextDim);
-            _tgPortBox = new TextBox();
-            _tgPortBox.BorderStyle = BorderStyle.FixedSingle;
-            _tgPortBox.BackColor = Color.FromArgb(34, 36, 45);
-            _tgPortBox.ForeColor = TextMain;
-            _tgPortBox.Font = new Font("Segoe UI", 9f);
-            _tgPortBox.SetBounds(62, 70, 70, 24);
-            _tgPortBox.Text = Core.GetTgProxyPort().ToString();
-            card.Controls.Add(_tgPortBox);
-            var portSave = MakeButton(card, "OK", 138, 68, 44, 28, false);
+            _tgServiceLabel = MakeLabel(card, Loc.S("TgProxy выключен", "TgProxy is off"), 42, 39, 10f, true, TextMain);
+            _lblPort = MakeLabel(card, Loc.S("Порт", "Port"), 24, 84, 9f, false, TextDim);
+            _tgPortBox = MakeInput(card, 66, 76, 84, 32, Core.GetTgProxyPort().ToString());
+            var portSave = MakeButton(card, "OK", 158, 76, 48, 32, false);
             portSave.Click += delegate { SaveTgPort(); };
-            _btnTgSettings = MakeButton(card, Loc.S("Настройки", "Settings"), 192, 68, 110, 28, false);
+            _btnTgSettings = MakeButton(card, Loc.S("Настройки", "Settings"), 214, 76, 110, 32, false);
             _btnTgSettings.Click += delegate { ShowTgProxySettings(); };
-            _tgStart = MakeButton(card, Loc.S("Запустить", "Start"), 490, 26, 120, 34, false);
+            _tgStart = MakeButton(card, Loc.S("Запустить", "Start"), 472, 30, 116, 32, false);
             _tgStart.Click += delegate { StartTelegramProxy(true); };
-            _btnTgConnect = MakeButton(card, Loc.S("Подключить Telegram", "Connect Telegram"), 620, 26, 150, 34, true);
+            _btnTgConnect = MakeButton(card, Loc.S("Подключить Telegram", "Connect Telegram"), 600, 30, 160, 32, true);
             _btnTgConnect.Click += delegate { ConnectTelegram(); };
-            _tgStop = MakeButton(card, Loc.S("Стоп", "Stop"), 780, 26, 48, 34, false);
+            _tgStop = MakeButton(card, Loc.S("Стоп", "Stop"), 768, 30, 60, 32, false);
             _tgStop.Click += delegate { StopTelegramProxy(); };
             Controls.Add(card);
         }
         private void BuildLog()
         {
-            _logTitle = MakeLabel(this, Loc.S("ЖУРНАЛ", "LOG"), 30, 840, 8f, true, TextDim);
+            _logTitle = MakeLabel(this, Loc.S("Журнал", "Log"), 24, 832, 9f, true, Ui.Muted);
             var panel = new Panel();
-            panel.SetBounds(26, 860, 848, 86);
+            panel.SetBounds(24, 852, 852, 82);
             _logPanel = panel;
-            panel.BackColor = Color.FromArgb(13, 14, 18);
+            panel.BackColor = Ui.Input;
             panel.Paint += delegate(object sender, PaintEventArgs e)
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var path = Ui.RoundRect(new Rectangle(0, 0, panel.Width - 1, panel.Height - 1), 12))
-                using (var pen = new Pen(Color.FromArgb(33, 36, 44), 1f))
+                using (var path = Ui.RoundRect(new Rectangle(0, 0, panel.Width - 1, panel.Height - 1), 10))
+                using (var pen = new Pen(Ui.LineSoft, 1f))
                     e.Graphics.DrawPath(pen, path);
             };
-            panel.Resize += delegate { Ui.RoundRegion(panel, 12); };
+            panel.Resize += delegate { Ui.RoundRegion(panel, 10); };
             Controls.Add(panel);
             _log = new RichTextBox();
             _log.BorderStyle = BorderStyle.None;
-            _log.BackColor = Color.FromArgb(13, 14, 18);
-            _log.ForeColor = Color.FromArgb(168, 174, 188);
-            _log.Font = new Font("Consolas", 8.5f);
+            _log.BackColor = Ui.Input;
+            _log.ForeColor = Ui.TextDim;
+            _log.Font = Ui.Mono(8.5f);
             _log.ReadOnly = true;
             _log.TabStop = false;
             _log.DetectUrls = false;
             _log.ScrollBars = RichTextBoxScrollBars.Vertical;
-            _log.SetBounds(14, 9, 818, 68);
+            _log.SetBounds(16, 10, 820, 62);
             panel.Controls.Add(_log);
         }
         private Panel CreateCard(int x, int y, int width, int height)
@@ -323,22 +330,22 @@ namespace ZapretControl
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 var rect = new Rectangle(0, 0, card.Width - 1, card.Height - 1);
-                using (var path = Ui.RoundRect(rect, 16))
-                using (var brush = new LinearGradientBrush(rect, Color.FromArgb(30, 32, 40), Color.FromArgb(24, 26, 33), LinearGradientMode.Vertical))
-                using (var pen = new Pen(Color.FromArgb(52, 56, 68), 1f))
+                using (var path = Ui.RoundRect(rect, 12))
+                using (var brush = new SolidBrush(CardBg))
+                using (var pen = new Pen(CardBorder, 1f))
                 {
                     e.Graphics.FillPath(brush, path);
                     e.Graphics.DrawPath(pen, path);
                 }
             };
-            card.Resize += delegate { Ui.RoundRegion(card, 16); };
+            card.Resize += delegate { Ui.RoundRegion(card, 12); };
             return card;
         }
         private Label MakeLabel(Control parent, string text, int x, int y, float size, bool bold, Color color)
         {
             var label = new Label();
             label.Text = text;
-            label.Font = new Font(bold ? "Segoe UI Semibold" : "Segoe UI", size);
+            label.Font = Ui.Body(size, bold);
             label.ForeColor = color;
             label.BackColor = Color.Transparent;
             label.AutoSize = true;
@@ -355,6 +362,37 @@ namespace ZapretControl
             parent.Controls.Add(button);
             return button;
         }
+        private TextBox MakeInput(Control parent, int x, int y, int width, int height, string text)
+        {
+            bool focused = false;
+            var wrap = new Panel();
+            wrap.SetBounds(x, y, width, height);
+            wrap.BackColor = Ui.Input;
+            wrap.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = Ui.RoundRect(new Rectangle(0, 0, wrap.Width - 1, wrap.Height - 1), 8))
+                using (var brush = new SolidBrush(Ui.Input))
+                using (var pen = new Pen(focused ? Color.FromArgb(58, 66, 84) : Ui.Line, 1f))
+                {
+                    e.Graphics.FillPath(brush, path);
+                    e.Graphics.DrawPath(pen, path);
+                }
+            };
+            wrap.Resize += delegate { Ui.RoundRegion(wrap, 8); };
+            var box = new TextBox();
+            box.BorderStyle = BorderStyle.None;
+            box.BackColor = Ui.Input;
+            box.ForeColor = Ui.Text;
+            box.Font = Ui.Mono(10f);
+            box.Text = text;
+            box.SetBounds(10, Math.Max(2, (height - box.PreferredHeight) / 2), width - 20, box.PreferredHeight);
+            box.Enter += delegate { focused = true; wrap.Invalidate(); };
+            box.Leave += delegate { focused = false; wrap.Invalidate(); };
+            wrap.Controls.Add(box);
+            parent.Controls.Add(wrap);
+            return box;
+        }
         private void LoadInstall()
         {
             _installDir = Core.DetectInstallDir();
@@ -367,7 +405,7 @@ namespace ZapretControl
             }
             else
             {
-                Log(Loc.S("Установка zapret не найдена. Нажмите «Папка», чтобы указать её.", "zapret installation not found. Click \"Folder\" to select it."));
+                Log(Loc.S("Установка zapret не найдена — будет загружена автоматически.", "zapret installation not found - it will be downloaded automatically."));
                 _applyButton.Enabled = false;
             }
         }
@@ -420,6 +458,7 @@ namespace ZapretControl
                 SaveInstallPath();
                 PopulateStrategies();
                 RefreshState();
+                RefreshSettings();
                 Log("Папка установки: " + _installDir);
                 if (Core.GetServiceState() == SvcState.NotInstalled)
                     InstallServiceOnly();
@@ -463,9 +502,50 @@ namespace ZapretControl
                     SaveInstallPath();
                     PopulateStrategies();
                     RefreshState();
+                    RefreshSettings();
                     Log("zapret установлен: " + dir);
                     RunChecks();
                 }));
+            });
+        }
+        private void AutoInstallZapret()
+        {
+            if (_dev || _busy || _installDir != null) return;
+            SetBusy(true);
+            Log(Loc.S("Скачивание и установка zapret...", "Downloading and installing zapret..."));
+            System.Threading.Tasks.Task.Factory.StartNew(delegate
+            {
+                string error = null;
+                string dir = null;
+                try { dir = Core.DownloadAndInstallZapret(Log); }
+                catch (Exception ex) { error = ex.Message; }
+                BeginInvoke(new Action(delegate
+                {
+                    SetBusy(false);
+                    if (error != null)
+                    {
+                        Log(Loc.S("Автоустановка не удалась: " + error, "Automatic install failed: " + error));
+                        RunChecks();
+                        return;
+                    }
+                    _installDir = dir;
+                    SaveInstallPath();
+                    PopulateStrategies();
+                    RefreshState();
+                    RefreshSettings();
+                    Log(Loc.S("zapret установлен: " + dir, "zapret installed: " + dir));
+                    RunChecks();
+                }));
+            });
+        }
+        private void StartTgProxyUpdateCheck()
+        {
+            if (_dev) return;
+            System.Threading.Tasks.Task.Factory.StartNew(delegate
+            {
+                try { Core.CheckTgProxyUpdate(Log); }
+                catch (Exception ex) { Log(Loc.S("Ошибка обновления TgProxy: " + ex.Message, "TgProxy update error: " + ex.Message)); }
+                BeginInvoke(new Action(delegate { RefreshState(); }));
             });
         }
         private void InstallServiceOnly()
@@ -538,7 +618,7 @@ namespace ZapretControl
                     break;
                 case SvcState.Running:
                     _stateLabel.Text = Loc.S("Активен", "Active");
-                    _stateLabel.ForeColor = Green;
+                    _stateLabel.ForeColor = TextMain;
                     break;
                 case SvcState.Pending:
                     _stateLabel.Text = Loc.S("Перезапуск…", "Restarting…");
@@ -559,15 +639,14 @@ namespace ZapretControl
             _silent = true;
             _autoToggle.Checked = Core.GetServiceAutoStart();
             _silent = false;
-            bool tgProc = false;
-            try { tgProc = System.Diagnostics.Process.GetProcessesByName("tgproxy").Length > 0 || System.Diagnostics.Process.GetProcessesByName("TgWsProxy").Length > 0; } catch { }
             bool tgPort = Core.TgProxyPortOpen();
-            bool tgActive = tgProc || tgPort;
+            bool tgActive = tgPort || Core.TgProxyProcessRunning();
             int tgP = Core.GetTgProxyPort();
+            string tgHost = Core.TgProxyProbeHost();
             if (tgPort)
             {
                 _tgServiceDot.Color = Green;
-                _tgServiceLabel.Text = Loc.S("TgProxy работает · 127.0.0.1:" + tgP, "TgProxy running · 127.0.0.1:" + tgP);
+                _tgServiceLabel.Text = Loc.S("TgProxy работает · " + tgHost + ":" + tgP, "TgProxy running · " + tgHost + ":" + tgP);
                 _tgServiceLabel.ForeColor = TextMain;
             }
             else if (tgActive)
@@ -578,7 +657,7 @@ namespace ZapretControl
             }
             else
             {
-                _tgServiceDot.Color = Color.FromArgb(120, 124, 136);
+                _tgServiceDot.Color = Ui.Muted;
                 _tgServiceLabel.Text = Loc.S("TgProxy выключен", "TgProxy is off");
                 _tgServiceLabel.ForeColor = TextDim;
             }
@@ -590,7 +669,6 @@ namespace ZapretControl
             if (_tgStop != null) _tgStop.Enabled = tgActive && !_busy;
             if (_installDir != null && string.IsNullOrEmpty(strategyName))
                 _subLabel.Text = Loc.S("Служба zapret · стратегия не определена", "zapret service · strategy not set");
-            RefreshSettings();
         }
         private void ToggleService()
         {
@@ -735,6 +813,7 @@ namespace ZapretControl
                 bool direct = Core.TelegramDirectAlive();
                 bool proxyPort = Core.TgProxyPortOpen();
                 int tgP = Core.GetTgProxyPort();
+                string tgHost = Core.TgProxyProbeHost();
                 BeginInvoke(new Action(delegate
                 {
                     if (youtube.Ok)
@@ -766,7 +845,7 @@ namespace ZapretControl
                         Log(Loc.S("SoundCloud недоступен: " + soundcloud.Info, "SoundCloud unreachable: " + soundcloud.Info));
                     }
                     if (proxyPort)
-                        SetCheck(_tgDot, _tgState, Loc.S("через прокси · 127.0.0.1:" + tgP, "via proxy · 127.0.0.1:" + tgP), CheckState.Ok);
+                        SetCheck(_tgDot, _tgState, Loc.S("через прокси · " + tgHost + ":" + tgP, "via proxy · " + tgHost + ":" + tgP), CheckState.Ok);
                     else if (direct)
                         SetCheck(_tgDot, _tgState, Loc.S("напрямую доступен", "reachable directly"), CheckState.Ok);
                     else
@@ -782,12 +861,12 @@ namespace ZapretControl
             if (state == CheckState.Ok)
             {
                 dot.Color = Green;
-                label.ForeColor = Color.FromArgb(160, 210, 180);
+                label.ForeColor = TextDim;
             }
             else if (state == CheckState.Fail)
             {
                 dot.Color = Red;
-                label.ForeColor = Color.FromArgb(210, 160, 160);
+                label.ForeColor = Color.FromArgb(229, 140, 144);
             }
             else
             {
@@ -803,7 +882,7 @@ namespace ZapretControl
                 if (askDownload)
                 {
                     var answer = MessageBox.Show(this,
-                        "Скачать TgProxy (≈22 МБ)?",
+                        "Скачать TgProxy (≈56 МБ)?",
                         "Zapret Control", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                     if (answer != DialogResult.Yes) return;
                 }
@@ -811,22 +890,29 @@ namespace ZapretControl
                 Log("Загрузка TgProxy…");
                 System.Threading.Tasks.Task.Factory.StartNew(delegate
                 {
+                    string error = null;
                     try
                     {
                         Core.EnsureTgProxy(Log);
                         Core.StartTgProxy();
                         for (int i = 0; i < 30 && !Core.TgProxyPortOpen(); i++)
                             System.Threading.Thread.Sleep(500);
+                        if (!Core.TgProxyPortOpen())
+                            throw new Exception("TgProxy не поднялся на порту " + Core.GetTgProxyPort() + ".");
                         Log("TgProxy запущен.");
                     }
                     catch (Exception ex)
                     {
-                        Log("Ошибка TgProxy: " + ex.Message);
+                        error = ex.Message;
+                        Log("Ошибка TgProxy: " + error);
                     }
                     BeginInvoke(new Action(delegate
                     {
                         SetBusy(false);
                         RefreshState();
+                        if (error != null)
+                            MessageBox.Show(this, "Не удалось запустить TgProxy.\n\n" + error,
+                                "Zapret Control", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }));
                 });
                 return;
@@ -861,7 +947,7 @@ namespace ZapretControl
             if (!File.Exists(Core.TgProxyExe))
             {
                 var answer = MessageBox.Show(this,
-                    "Для Telegram нужен TgProxy (≈22 МБ).\nСкачать и запустить?",
+                    "Для Telegram нужен TgProxy (≈56 МБ).\nСкачать и запустить?",
                     "Zapret Control", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (answer != DialogResult.Yes) return;
             }
@@ -877,7 +963,7 @@ namespace ZapretControl
                     for (int i = 0; i < 40 && !Core.TgProxyPortOpen(); i++)
                         System.Threading.Thread.Sleep(500);
                     if (!Core.TgProxyPortOpen())
-                        throw new Exception("Локальный прокси не поднялся на порту 1443.");
+                        throw new Exception("Локальный прокси не поднялся на порту " + Core.GetTgProxyPort() + ".");
                 }
                 catch (Exception ex)
                 {
@@ -971,8 +1057,18 @@ namespace ZapretControl
             if (_strategySelector != null) _strategySelector.Enabled = !busy;
             if (_applyButton != null) _applyButton.Enabled = !busy && !_dev && _strategies.Count > 0;
             if (_folderButton != null) _folderButton.Enabled = !busy;
-            if (_tgStart != null) _tgStart.Enabled = !busy && !Core.TgProxyRunning();
-            if (_tgStop != null) _tgStop.Enabled = !busy && Core.TgProxyRunning();
+            if (_btnRestart != null) _btnRestart.Enabled = !busy;
+            if (_btnCheck != null) _btnCheck.Enabled = !busy;
+            if (_btnSave != null) _btnSave.Enabled = !busy;
+            if (_btnTgSettings != null) _btnTgSettings.Enabled = !busy;
+            if (_btnTgConnect != null) _btnTgConnect.Enabled = !busy;
+            if (_tgPortBox != null) _tgPortBox.Enabled = !busy;
+            if (_appAutoToggle != null) _appAutoToggle.Enabled = !busy;
+            if (_gameFilterCombo != null) _gameFilterCombo.Enabled = !busy;
+            if (_ipsetCombo != null) _ipsetCombo.Enabled = !busy;
+            bool tgRunning = Core.TgProxyRunning();
+            if (_tgStart != null) _tgStart.Enabled = !busy && !tgRunning;
+            if (_tgStop != null) _tgStop.Enabled = !busy && tgRunning;
         }
         private void InitTimers()
         {
@@ -1022,13 +1118,13 @@ namespace ZapretControl
         {
             if (InvokeRequired) { try { BeginInvoke(new Action(ApplyLanguage)); } catch { } return; }
             if (_langToggle != null) _langToggle.Sync();
-            if (_lblStrategy != null) _lblStrategy.Text = Loc.S("СТРАТЕГИЯ", "STRATEGY");
-            if (_lblChecks != null) _lblChecks.Text = Loc.S("ПРОВЕРКА ДОСТУПА", "ACCESS CHECK");
-            if (_lblSettings != null) _lblSettings.Text = Loc.S("НАСТРОЙКИ", "SETTINGS");
+            if (_lblStrategy != null) _lblStrategy.Text = Loc.S("Стратегия", "Strategy");
+            if (_lblChecks != null) _lblChecks.Text = Loc.S("Проверка доступа", "Access check");
+            if (_lblSettings != null) _lblSettings.Text = Loc.S("Настройки", "Settings");
             if (_lblAppAutostart != null) _lblAppAutostart.Text = Loc.S("Автозапуск приложения", "App autostart");
             if (_lblSvcAutostart != null) _lblSvcAutostart.Text = Loc.S("Автозапуск службы", "Service autostart");
             if (_lblPort != null) _lblPort.Text = Loc.S("Порт", "Port");
-            if (_logTitle != null) _logTitle.Text = Loc.S("ЖУРНАЛ", "LOG");
+            if (_logTitle != null) _logTitle.Text = Loc.S("Журнал", "Log");
             if (_btnRestart != null) _btnRestart.Text = Loc.S("Перезапустить", "Restart");
             if (_btnApply != null) _btnApply.Text = Loc.S("Применить", "Apply");
             if (_btnCheck != null) _btnCheck.Text = Loc.S("Проверить", "Check");
@@ -1050,6 +1146,7 @@ namespace ZapretControl
             if (_strategySelector != null) _strategySelector.Invalidate();
             if (_pill != null) _pill.Invalidate();
             RefreshState();
+            RunChecks();
         }
         private void RestartApp()
         {
@@ -1096,9 +1193,9 @@ namespace ZapretControl
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.Clear(Color.Transparent);
-                    Color c = on ? Color.FromArgb(46, 204, 113) : Color.FromArgb(120, 124, 136);
+                    Color c = on ? Ui.Green : Ui.Muted;
                     using (var b = new SolidBrush(c)) g.FillEllipse(b, 2, 2, 28, 28);
-                    using (var pen = new Pen(Color.White, 2.8f))
+                    using (var pen = new Pen(Ui.Bg, 3f))
                     {
                         pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
                         g.DrawArc(pen, 10, 10, 12, 12, -55, 290);
@@ -1130,6 +1227,12 @@ namespace ZapretControl
                 int value = 1;
                 if (DwmSetWindowAttribute(Handle, 20, ref value, sizeof(int)) != 0)
                     DwmSetWindowAttribute(Handle, 19, ref value, sizeof(int));
+                int caption = ColorTranslator.ToWin32(Bg);
+                DwmSetWindowAttribute(Handle, 35, ref caption, sizeof(int));
+                int text = ColorTranslator.ToWin32(TextMain);
+                DwmSetWindowAttribute(Handle, 36, ref text, sizeof(int));
+                int border = ColorTranslator.ToWin32(CardBorder);
+                DwmSetWindowAttribute(Handle, 34, ref border, sizeof(int));
             }
             catch { }
         }
@@ -1139,11 +1242,9 @@ namespace ZapretControl
         {
             try
             {
-                using (var brush = new LinearGradientBrush(ClientRectangle,
-                    Color.FromArgb(18, 19, 26), Color.FromArgb(13, 14, 20), LinearGradientMode.Vertical))
-                {
-                    e.Graphics.FillRectangle(brush, ClientRectangle);
-                }
+                e.Graphics.Clear(Bg);
+                using (var pen = new Pen(Ui.LineSoft, 1f))
+                    e.Graphics.DrawLine(pen, 24, 64, 876, 64);
             }
             catch { base.OnPaintBackground(e); }
         }
@@ -1186,11 +1287,12 @@ namespace ZapretControl
         }
         private void SaveSettings()
         {
+            if (_busy) return;
             try
             {
                 bool appAuto = _appAutoToggle != null && _appAutoToggle.Checked;
                 Core.SetAppAutoStart(appAuto);
-                string newLang = (_langCombo != null && _langCombo.SelectedIndex == 1) ? "en" : "ru";
+                string newLang = Loc.En ? "en" : "ru";
                 bool langChanged = newLang != Loc.Lang;
                 if (_installDir != null)
                 {
@@ -1215,6 +1317,7 @@ namespace ZapretControl
         private void ApplyCurrentStrategySilent()
         {
             if (_dev || _busy || _installDir == null) return;
+            if (Core.GetServiceState() != SvcState.Running) return;
             int index = _strategySelector != null ? _strategySelector.SelectedIndex : -1;
             if (index < 0 || index >= _strategies.Count) return;
             StrategyInfo strategy = _strategies[index];
@@ -1235,6 +1338,7 @@ namespace ZapretControl
         }
         private void ShowTgProxySettings()
         {
+            if (_busy) return;
             using (var dlg = new Form())
             {
                 dlg.Text = Loc.S("Настройки TgProxy", "TgProxy settings");
@@ -1245,30 +1349,30 @@ namespace ZapretControl
                 dlg.StartPosition = FormStartPosition.CenterParent;
                 dlg.BackColor = Bg;
                 dlg.ForeColor = TextMain;
-                dlg.Font = new Font("Segoe UI", 9f);
+                dlg.Font = Ui.Body(9f, false);
                 int y = 14;
                 Action<string> section = (title) => {
-                    var l = new Label(); l.Text = title; l.Font = new Font("Segoe UI Semibold", 8.5f); l.ForeColor = TextDim; l.Location = new Point(16, y); l.AutoSize = true; dlg.Controls.Add(l);
+                    var l = new Label(); l.Text = title; l.Font = Ui.Body(9f, true); l.ForeColor = Ui.Muted; l.Location = new Point(16, y); l.AutoSize = true; dlg.Controls.Add(l);
                     y += 22;
                 };
                 Func<string,int,TextBox> field = (label, w) => {
-                    var l = new Label(); l.Text = label; l.Location = new Point(28, y + 3); l.AutoSize = true; l.ForeColor = TextMain; dlg.Controls.Add(l);
-                    var tb = new TextBox(); tb.BorderStyle = BorderStyle.FixedSingle; tb.BackColor = Color.FromArgb(34,36,45); tb.ForeColor = TextMain; tb.SetBounds(170, y, w, 24); dlg.Controls.Add(tb);
-                    return tb;
+                    var l = new Label(); l.Text = label; l.Font = Ui.Body(9f, false); l.Location = new Point(28, y + 8); l.AutoSize = true; l.ForeColor = TextMain; dlg.Controls.Add(l);
+                    return MakeInput(dlg, 170, y, w, 30, "");
                 };
-                Func<string,int,CheckBox> check = (label, x) => {
-                    var cb = new CheckBox(); cb.Text = label; cb.Location = new Point(x, y); cb.AutoSize = true; cb.ForeColor = TextMain; dlg.Controls.Add(cb);
+                Func<string,int,FlatCheck> check = (label, x) => {
+                    var cb = new FlatCheck(); cb.SetBounds(x, y, 18, 18); dlg.Controls.Add(cb);
+                    var l = new Label(); l.Text = label; l.Font = Ui.Body(9f, false); l.ForeColor = TextMain; l.AutoSize = true; l.Location = new Point(x + 26, y + 1); dlg.Controls.Add(l);
                     return cb;
                 };
                 section(Loc.S("Подключение", "Connection"));
                 var portTb = field(Loc.S("Порт", "Port"), 90); portTb.Text = Core.GetTgConfigInt("port", 1443).ToString();
-                var hostLbl = new Label(); hostLbl.Text = "Host"; hostLbl.Location = new Point(290, y + 3); hostLbl.AutoSize = true; hostLbl.ForeColor = TextMain; dlg.Controls.Add(hostLbl);
-                var hostTb = new TextBox(); hostTb.BorderStyle = BorderStyle.FixedSingle; hostTb.BackColor = Color.FromArgb(34,36,45); hostTb.ForeColor = TextMain; hostTb.SetBounds(330, y, 140, 24); hostTb.Text = Core.GetTgConfigString("host", "127.0.0.1"); dlg.Controls.Add(hostTb);
+                var hostLbl = new Label(); hostLbl.Text = "Host"; hostLbl.Font = Ui.Body(9f, false); hostLbl.Location = new Point(290, y + 8); hostLbl.AutoSize = true; hostLbl.ForeColor = TextMain; dlg.Controls.Add(hostLbl);
+                var hostTb = MakeInput(dlg, 330, y, 140, 30, Core.GetTgConfigString("host", "127.0.0.1"));
                 y += 34;
                 section(Loc.S("Производительность", "Performance"));
                 var bufTb = field(Loc.S("Буфер (КБ)", "Buffer (KB)"), 90); bufTb.Text = Core.GetTgConfigInt("buf_kb", 256).ToString();
-                var poolLbl = new Label(); poolLbl.Text = Loc.S("Пул", "Pool"); poolLbl.Location = new Point(290, y + 3); poolLbl.AutoSize = true; poolLbl.ForeColor = TextMain; dlg.Controls.Add(poolLbl);
-                var poolTb = new TextBox(); poolTb.BorderStyle = BorderStyle.FixedSingle; poolTb.BackColor = Color.FromArgb(34,36,45); poolTb.ForeColor = TextMain; poolTb.SetBounds(330, y, 70, 24); poolTb.Text = Core.GetTgConfigInt("pool_size", 4).ToString(); dlg.Controls.Add(poolTb);
+                var poolLbl = new Label(); poolLbl.Text = Loc.S("Пул", "Pool"); poolLbl.Font = Ui.Body(9f, false); poolLbl.Location = new Point(290, y + 8); poolLbl.AutoSize = true; poolLbl.ForeColor = TextMain; dlg.Controls.Add(poolLbl);
+                var poolTb = MakeInput(dlg, 330, y, 70, 30, Core.GetTgConfigInt("pool_size", 4).ToString());
                 y += 30;
                 var logTb = field(Loc.S("Лог (МБ)", "Log (MB)"), 90); logTb.Text = Core.GetTgConfigInt("log_max_mb", 5).ToString();
                 y += 34;
@@ -1294,7 +1398,9 @@ namespace ZapretControl
                     bool running = Core.TgProxyRunning();
                     if (running) { try { Core.StopTgProxy(); } catch { } }
                     Core.SetTgConfigInt("port", port);
-                    Core.SetTgConfigString("host", (hostTb.Text ?? "127.0.0.1").Trim());
+                    string host = (hostTb.Text ?? "").Trim();
+                    if (host.Length == 0) host = "127.0.0.1";
+                    Core.SetTgConfigString("host", host);
                     Core.SetTgConfigInt("log_max_mb", lmb);
                     Core.SetTgConfigInt("buf_kb", bk);
                     Core.SetTgConfigInt("pool_size", ps);
@@ -1322,6 +1428,7 @@ namespace ZapretControl
         }
         private void SaveTgPort()
         {
+            if (_busy) return;
             int port;
             if (!int.TryParse((_tgPortBox.Text ?? "").Trim(), out port) || port < 1 || port > 65535)
             {
@@ -1341,24 +1448,24 @@ namespace ZapretControl
         }
         private void ReplaceActiveFakes()
         {
-            if (_installDir == null) return;
+            if (_busy || _installDir == null) return;
             var files = Core.GetFakeBinFiles(_installDir);
             if (files.Count == 0) { Log("Нет .bin файлов для замены."); return; }
             using (var dlg = new Form())
             {
                 dlg.Text = "Replace active fakes";
-                dlg.ClientSize = new Size(420, 160);
+                dlg.ClientSize = new Size(420, 170);
                 dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
                 dlg.MaximizeBox = false;
                 dlg.MinimizeBox = false;
                 dlg.StartPosition = FormStartPosition.CenterParent;
-                dlg.BackColor = Bg; dlg.ForeColor = TextMain;
-                var l1 = new Label(); l1.Text = "Discord fake:"; l1.Location = new Point(12, 18); l1.AutoSize = true; l1.ForeColor = TextMain; dlg.Controls.Add(l1);
-                var cb1 = new ComboBox(); cb1.DropDownStyle = ComboBoxStyle.DropDownList; cb1.SetBounds(110, 14, 290, 24); foreach (var f in files) cb1.Items.Add(f); if (cb1.Items.Count > 0) cb1.SelectedIndex = 0; dlg.Controls.Add(cb1);
-                var l2 = new Label(); l2.Text = "Game fake:"; l2.Location = new Point(12, 58); l2.AutoSize = true; l2.ForeColor = TextMain; dlg.Controls.Add(l2);
-                var cb2 = new ComboBox(); cb2.DropDownStyle = ComboBoxStyle.DropDownList; cb2.SetBounds(110, 54, 290, 24); foreach (var f in files) cb2.Items.Add(f); if (cb2.Items.Count > 0) cb2.SelectedIndex = 0; dlg.Controls.Add(cb2);
-                var ok = new Button(); ok.Text = "OK"; ok.SetBounds(220, 110, 80, 30); ok.DialogResult = DialogResult.OK; dlg.Controls.Add(ok);
-                var cancel = new Button(); cancel.Text = "Отмена"; cancel.SetBounds(310, 110, 80, 30); cancel.DialogResult = DialogResult.Cancel; dlg.Controls.Add(cancel);
+                dlg.BackColor = Bg; dlg.ForeColor = TextMain; dlg.Font = Ui.Body(9f, false);
+                var l1 = new Label(); l1.Text = "Discord fake:"; l1.Font = Ui.Body(9f, false); l1.Location = new Point(12, 24); l1.AutoSize = true; l1.ForeColor = TextMain; dlg.Controls.Add(l1);
+                var cb1 = new SelectBox(); cb1.SetBounds(110, 14, 290, 32); foreach (var f in files) cb1.Items.Add(f); if (cb1.Items.Count > 0) cb1.SelectedIndex = 0; dlg.Controls.Add(cb1);
+                var l2 = new Label(); l2.Text = "Game fake:"; l2.Font = Ui.Body(9f, false); l2.Location = new Point(12, 64); l2.AutoSize = true; l2.ForeColor = TextMain; dlg.Controls.Add(l2);
+                var cb2 = new SelectBox(); cb2.SetBounds(110, 54, 290, 32); foreach (var f in files) cb2.Items.Add(f); if (cb2.Items.Count > 0) cb2.SelectedIndex = 0; dlg.Controls.Add(cb2);
+                var ok = MakeButton(dlg, "OK", 226, 118, 80, 32, true); ok.DialogResult = DialogResult.OK;
+                var cancel = MakeButton(dlg, Loc.S("Отмена", "Cancel"), 316, 118, 80, 32, false); cancel.DialogResult = DialogResult.Cancel;
                 dlg.AcceptButton = ok; dlg.CancelButton = cancel;
                 if (dlg.ShowDialog(this) == DialogResult.OK)
                 {

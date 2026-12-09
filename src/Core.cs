@@ -27,6 +27,12 @@ namespace ZapretControl
         public string Name;
         public string FilePath;
     }
+    public class TgProxyRelease
+    {
+        public string Tag;
+        public string Url;
+        public string Sha;
+    }
     public class CheckResult
     {
         public bool Ok;
@@ -38,11 +44,15 @@ namespace ZapretControl
         public const string ServiceName = "zapret";
         public const string ServiceKey = @"SYSTEM\CurrentControlSet\Services\zapret";
         public const string StrategyValue = "zapret-discord-youtube";
-        public const string TgProxyUrl = "https://github.com/Flowseal/tg-ws-proxy/releases/download/v1.11.4/TgWsProxy_windows.exe";
-        public const string TgProxySha = "454205cbcf76f333934108d893b58a528373bce8096624e27f0b6dc16eea660f";
+        public const string TgProxyReleaseApi = "https://api.github.com/repos/Flowseal/tg-ws-proxy/releases/latest";
+        public const string TgProxyAssetName = "TgWsProxy_windows.exe";
+        public const string TgProxyUrl = "https://github.com/Flowseal/tg-ws-proxy/releases/download/v1.12.0/TgWsProxy_windows.exe";
+        public const string TgProxySha = "859575ced24c65fadfa189bef8c75611f3f0a149633e553320434625fa84d67a";
         public const string ZapretUrl = "https://github.com/Flowseal/zapret-discord-youtube/releases/download/1.10.4/zapret-discord-youtube-1.10.4.zip";
         public const string ZapretSha = "291af673bd0238506f9548e0e94ca0abf244000f4c9a06960544fb01c5f97b34";
         public const string DefaultStrategy = "general (ALT)";
+        private static readonly string[] TgProxyProcessNames = new string[] { "tgproxy", "tgproxy.svc", "TgWsProxy" };
+        private static readonly object TgProxySync = new object();
         public static string LocalDir
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZapretControl"); }
@@ -376,7 +386,22 @@ namespace ZapretControl
                 if (root == null)
                     throw new Exception("В архиве не найдена папка bin\\winws.exe.");
                 string target = DefaultInstallDir;
-                if (Directory.Exists(target)) Directory.Delete(target, true);
+                if (Directory.Exists(target))
+                {
+                    bool empty = false;
+                    try { empty = Directory.GetFileSystemEntries(target).Length == 0; }
+                    catch { }
+                    if (empty)
+                    {
+                        Directory.Delete(target, true);
+                    }
+                    else
+                    {
+                        string backup = target + ".backup_" + stamp;
+                        Directory.Move(target, backup);
+                        if (log != null) log("Старая папка сохранена: " + backup);
+                    }
+                }
                 MoveDirectory(root, target);
                 ApplyCustomizations(target, log);
                 if (log != null) log("Установлено: " + target);
@@ -400,8 +425,6 @@ namespace ZapretControl
                 Directory.CreateDirectory(lists);
                 string userList = Path.Combine(lists, "list-general-user.txt");
                 string[] domains = new string[] {
-                    "# user list",
-                    "domain.example.abc",
                     "roblox.com",
                     "www.roblox.com",
                     "api.roblox.com",
@@ -446,7 +469,31 @@ namespace ZapretControl
                     "soundcloud.com",
                     "sndcdn.com"
                 };
-                File.WriteAllLines(userList, domains, new UTF8Encoding(false));
+                var merged = new List<string>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                merged.Add("# user list");
+                if (File.Exists(userList))
+                {
+                    foreach (var raw in File.ReadAllLines(userList))
+                    {
+                        string line = (raw ?? "").Trim();
+                        if (line.Length == 0) continue;
+                        if (line.Equals("# user list", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (line.StartsWith("#", StringComparison.Ordinal))
+                        {
+                            if (seen.Add(line)) merged.Add(line);
+                            continue;
+                        }
+                        if (line.Equals("domain.example.abc", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (seen.Add(line)) merged.Add(line);
+                    }
+                }
+                foreach (var domain in domains)
+                    if (seen.Add(domain)) merged.Add(domain);
+                string content = string.Join("\r\n", merged.ToArray()) + "\r\n";
+                string old = File.Exists(userList) ? File.ReadAllText(userList) : null;
+                if (!string.Equals(old, content, StringComparison.Ordinal))
+                    File.WriteAllText(userList, content, new UTF8Encoding(false));
                 SetAutoUpdateEnabled(installDir, false);
                 if (log != null) log("Применены пользовательские списки (Roblox/SoundCloud).");
             }
@@ -495,6 +542,12 @@ namespace ZapretControl
                 if (log != null) log("Стратегия: " + chosen.Name);
                 string args = ExtractArguments(chosen.FilePath, installDir, log);
                 string winws = Path.Combine(installDir, "bin", "winws.exe");
+                if (ServiceInstalled())
+                {
+                    string stopError;
+                    if (!StopService(out stopError) && log != null)
+                        log("Не удалось остановить старую службу: " + stopError);
+                }
                 string bat = Path.Combine(Path.GetTempPath(), "zc_install_" + DateTime.Now.Ticks + ".bat");
                 var sb = new StringBuilder();
                 sb.AppendLine("@echo off");
@@ -767,14 +820,19 @@ namespace ZapretControl
         {
             return TcpAlive("149.154.167.99", 443, 4000);
         }
-        public static bool TgProxyRunning()
+        public static bool TgProxyProcessRunning()
         {
             try
             {
-                if (Process.GetProcessesByName("tgproxy").Length > 0) return true;
-                if (Process.GetProcessesByName("TgWsProxy").Length > 0) return true;
+                foreach (var name in TgProxyProcessNames)
+                    if (Process.GetProcessesByName(name).Length > 0) return true;
             }
             catch { }
+            return false;
+        }
+        public static bool TgProxyRunning()
+        {
+            if (TgProxyProcessRunning()) return true;
             try { if (TgProxyPortOpen()) return true; } catch { }
             return false;
         }
@@ -881,7 +939,22 @@ namespace ZapretControl
         }
         public static bool TgProxyPortOpen()
         {
-            return TcpAlive("127.0.0.1", GetTgProxyPort(), 150);
+            return TcpAlive(TgProxyProbeHost(), GetTgProxyPort(), 150);
+        }
+        public static string GetTgProxyHost()
+        {
+            try
+            {
+                string host = (GetTgConfigString("host", "127.0.0.1") ?? "").Trim();
+                return host.Length == 0 ? "127.0.0.1" : host;
+            }
+            catch { return "127.0.0.1"; }
+        }
+        public static string TgProxyProbeHost()
+        {
+            string host = GetTgProxyHost();
+            if (host == "0.0.0.0" || host == "::" || host == "*") return "127.0.0.1";
+            return host;
         }
         public static string TgConfigPath
         {
@@ -899,7 +972,7 @@ namespace ZapretControl
                 string secret = secretMatch.Groups[1].Value;
                 if (secret.Length == 32 && !secret.StartsWith("dd", StringComparison.OrdinalIgnoreCase))
                     secret = "dd" + secret;
-                return "tg://proxy?server=127.0.0.1&port=" + port + "&secret=" + secret;
+                return "tg://proxy?server=" + Uri.EscapeDataString(TgProxyProbeHost()) + "&port=" + port + "&secret=" + secret;
             }
             catch { return null; }
         }
@@ -933,28 +1006,134 @@ namespace ZapretControl
             }
             catch { }
         }
-        public static void EnsureTgProxy(Action<string> log)
+        public static string TgProxyCheckFile
         {
-            MigrateTgProxyExe();
-            if (File.Exists(TgProxyExe)) return;
-            Directory.CreateDirectory(LocalDir);
-            string temp = TgProxyExe + ".part";
-            if (File.Exists(temp)) File.Delete(temp);
-            if (log != null) log("Скачивание TgProxy (около 22 МБ)...");
+            get { return Path.Combine(LocalDir, "tgproxy.checked"); }
+        }
+        public static TgProxyRelease FetchLatestTgProxy()
+        {
+            string json;
             using (var client = new WebClient())
             {
                 client.Headers.Add("User-Agent", "ZapretControl/1.0");
-                client.DownloadFile(TgProxyUrl, temp);
+                client.Headers.Add("Accept", "application/vnd.github+json");
+                json = client.DownloadString(TgProxyReleaseApi);
             }
-            string hash = HashFile(temp);
-            if (!string.Equals(hash, TgProxySha, StringComparison.OrdinalIgnoreCase))
+            var tag = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
+            var asset = Regex.Match(json, "\"name\"\\s*:\\s*\"" + Regex.Escape(TgProxyAssetName) + "\"");
+            if (!tag.Success || !asset.Success)
+                throw new Exception("в последнем релизе нет Windows-сборки TgProxy.");
+            int start = asset.Index;
+            int end = json.IndexOf("\"browser_download_url\"", start, StringComparison.Ordinal);
+            if (end < 0) throw new Exception("не найден адрес загрузки TgProxy.");
+            var url = Regex.Match(json.Substring(end), "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\"");
+            if (!url.Success) throw new Exception("не найден адрес загрузки TgProxy.");
+            var digest = Regex.Match(json.Substring(start, end - start), "\"digest\"\\s*:\\s*\"sha256:([0-9a-fA-F]{64})\"");
+            string sha = digest.Success ? digest.Groups[1].Value : null;
+            if (string.IsNullOrEmpty(sha) && tag.Groups[1].Value == "v1.12.0") sha = TgProxySha;
+            if (string.IsNullOrEmpty(sha))
+                throw new Exception("в релизе нет SHA-256 для проверки.");
+            return new TgProxyRelease { Tag = tag.Groups[1].Value, Url = url.Groups[1].Value, Sha = sha };
+        }
+        private static void DownloadTgProxy(string url, string sha, Action<string> log)
+        {
+            Directory.CreateDirectory(LocalDir);
+            string temp = TgProxyExe + ".part";
+            if (File.Exists(temp)) File.Delete(temp);
+            try
             {
-                File.Delete(temp);
-                throw new Exception("Контрольная сумма TgProxy не совпала. Загрузка отменена.");
+                if (log != null) log("Скачивание TgProxy (около 56 МБ)...");
+                using (var client = new WebClient())
+                {
+                    client.Headers.Add("User-Agent", "ZapretControl/1.0");
+                    client.DownloadFile(url, temp);
+                }
+                string hash = HashFile(temp);
+                if (!string.Equals(hash, sha, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Контрольная сумма TgProxy не совпала. Загрузка отменена.");
+                bool wasRunning = TgProxyRunning();
+                if (wasRunning) StopTgProxy();
+                for (int i = 0; i < 20 && wasRunning && TgProxyRunning(); i++)
+                    Thread.Sleep(250);
+                try
+                {
+                    if (File.Exists(TgProxyExe)) File.Delete(TgProxyExe);
+                    File.Move(temp, TgProxyExe);
+                }
+                catch
+                {
+                    if (wasRunning) { try { StartTgProxy(); } catch { } }
+                    throw;
+                }
+                if (wasRunning) StartTgProxy();
             }
-            if (File.Exists(TgProxyExe)) File.Delete(TgProxyExe);
-            File.Move(temp, TgProxyExe);
-            if (log != null) log("TgProxy загружен и проверен.");
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            }
+        }
+        public static void EnsureTgProxy(Action<string> log)
+        {
+            lock (TgProxySync)
+            {
+                MigrateTgProxyExe();
+                if (File.Exists(TgProxyExe)) return;
+                TgProxyRelease release = null;
+                try { release = FetchLatestTgProxy(); }
+                catch (Exception ex)
+                {
+                    if (log != null) log("Не удалось получить последнюю версию TgProxy: " + ex.Message);
+                }
+                DownloadTgProxy(release != null ? release.Url : TgProxyUrl,
+                                release != null ? release.Sha : TgProxySha, log);
+                if (log != null) log("TgProxy загружен и проверен.");
+            }
+        }
+        public static void CheckTgProxyUpdate(Action<string> log)
+        {
+            if (!Monitor.TryEnter(TgProxySync)) return;
+            long now = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            try
+            {
+                MigrateTgProxyExe();
+                if (!File.Exists(TgProxyExe)) return;
+                try
+                {
+                    long last;
+                    if (File.Exists(TgProxyCheckFile) &&
+                        long.TryParse(File.ReadAllText(TgProxyCheckFile).Trim(), out last) &&
+                        now - last < 86400)
+                        return;
+                }
+                catch { }
+                TgProxyRelease release = FetchLatestTgProxy();
+                if (string.Equals(HashFile(TgProxyExe), release.Sha, StringComparison.OrdinalIgnoreCase))
+                {
+                    MarkTgProxyChecked(now);
+                    return;
+                }
+                if (log != null) log("Обновление TgProxy до " + release.Tag + "...");
+                DownloadTgProxy(release.Url, release.Sha, log);
+                MarkTgProxyChecked(now);
+                if (log != null) log("TgProxy обновлён до " + release.Tag + ".");
+            }
+            catch (Exception ex)
+            {
+                if (log != null) log("Не удалось обновить TgProxy: " + ex.Message);
+            }
+            finally
+            {
+                Monitor.Exit(TgProxySync);
+            }
+        }
+        private static void MarkTgProxyChecked(long now)
+        {
+            try
+            {
+                Directory.CreateDirectory(LocalDir);
+                File.WriteAllText(TgProxyCheckFile, now.ToString(), new UTF8Encoding(false));
+            }
+            catch { }
         }
         public static void StartTgProxy()
         {
@@ -978,17 +1157,24 @@ namespace ZapretControl
         }
         public static void StopTgProxy()
         {
-            foreach (var name in new string[] { "tgproxy", "TgWsProxy" })
+            var processes = new List<Process>();
+            foreach (var name in TgProxyProcessNames)
             {
                 try
                 {
                     foreach (var process in Process.GetProcessesByName(name))
-                    {
-                        try { process.Kill(); } catch { }
-                        finally { process.Dispose(); }
-                    }
+                        processes.Add(process);
                 }
                 catch { }
+            }
+            foreach (var process in processes)
+            {
+                try { process.Kill(); } catch { }
+            }
+            foreach (var process in processes)
+            {
+                try { process.WaitForExit(3000); } catch { }
+                finally { process.Dispose(); }
             }
         }
         public static string HashFile(string path)

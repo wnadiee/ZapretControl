@@ -15,11 +15,12 @@
 ### Windows
 1. Скачайте `ZapretControl-windows.zip` из [Releases](../../releases) и распакуйте.
 2. Запустите `ZapretControl.exe` от имени администратора.
-3. Выберите стратегию и нажмите **«Применить»**. Если не заработало — попробуйте другую.
+3. При первом запуске приложение само скачает zapret (≈1,5 МБ), применит готовые списки Roblox/SoundCloud и установит службу.
+4. При необходимости выберите другую стратегию и нажмите **«Применить»**. Если не заработало — попробуйте другую.
 
 ### Linux
 1. Скачайте `ZapretControl-linux-src.zip` из [Releases](../../releases) и распакуйте (или возьмите папку `linux-app/`).
-2. Поставьте зависимости: Python 3.8+, `python3-tk`, `git`, `curl`, `nftables`.
+2. Поставьте зависимости: Python 3.8+, `python3-tk`, `git`, `curl`, `nftables`, `pkexec` (PolicyKit) или настроенный `sudo`.
 3. Запуск:
    ```bash
    cd linux-app
@@ -49,7 +50,7 @@
 - **Проверки** — быстро показывает, открываются ли YouTube, Discord, Roblox, SoundCloud, Telegram.
 - **Game Filter** — применять обход к игровому трафику: `disabled` / `tcp` / `udp` / `all`.
 - **IPSet Filter** — какой список IP использовать: `loaded` / `none` / `any`.
-- **Auto-Update** — автообновление частей zapret (если это поддерживает сборка).
+- **Auto-Update** — автоматически обновляет TgProxy; сам zapret автообновление не получает.
 - **Автозапуск приложения** — запускать сам Zapret Control при входе в систему.
 - **Replace fakes** — обновить текущие fake/bin-файлы.
 - **«Сохранить»** — сохраняет настройки (нужные параметры применяются сразу).
@@ -57,13 +58,14 @@
 
 ### Linux
 - **База zapret** — где лежит и откуда устанавливается база zapret, оттуда же берутся стратегии и управление сервисом.
-- **TgProxy** — установка, запуск/остановка, порт, автозапуск (user `systemd`).
+- **TgProxy** — установка, запуск/остановка, порт, автообновление.
+- **Game Filter / IPSet Filter** — пишутся в `conf.env` и список IPSet базы; работающая служба перезапускается.
 - **Автозапуск приложения** — добавляет себя в автозапуск пользователя.
 - **Проверки** — простая проверка доступности сайтов.
 
 ### macOS
-- **TgProxy** — установка, запуск/остановка и автозапуск (LaunchAgent).
-- **Zapret для macOS** — открывает приложение для настройки стратегий, списков и IPSet.
+- **TgProxy** — установка, запуск/остановка, автообновление и автозапуск (LaunchAgent).
+- **Zapret для macOS** — открывает приложение для настройки стратегий, списков и IPSet; Game Filter/IPSet в окне Zapret Control не настраиваются.
 - **Автозапуск приложения** — автозапуск через LaunchAgent.
 - **Проверки** — простая проверка доступности сайтов.
 
@@ -96,11 +98,12 @@ Application that helps access YouTube, Discord, Roblox, SoundCloud and other sit
 ### Windows
 1. Download `ZapretControl-windows.zip` from [Releases](../../releases) and unpack it.
 2. Run `ZapretControl.exe` as administrator.
-3. Choose a strategy and click **Apply**. If it doesn't work, try another one.
+3. On first launch the app downloads zapret (≈1.5 MB), applies the ready-made Roblox/SoundCloud lists, and installs the service.
+4. If needed, choose another strategy and click **Apply**. If it doesn't work, try another one.
 
 ### Linux
 1. Download `ZapretControl-linux-src.zip` from [Releases](../../releases) and unpack it (or use the `linux-app/` folder).
-2. Install the dependencies: Python 3.8+, `python3-tk`, `git`, `curl`, `nftables`.
+2. Install the dependencies: Python 3.8+, `python3-tk`, `git`, `curl`, `nftables`, `pkexec` (PolicyKit) or a configured `sudo`.
 3. Run:
    ```bash
    cd linux-app
@@ -130,7 +133,7 @@ There are no ready-made Linux or macOS binaries in the release — only sources 
 - **Checks** — quickly shows whether YouTube, Discord, Roblox, SoundCloud, and Telegram are reachable.
 - **Game Filter** — apply the bypass to game traffic: `disabled` / `tcp` / `udp` / `all`.
 - **IPSet Filter** — which IP list to use: `loaded` / `none` / `any`.
-- **Auto-Update** — automatically update zapret components (if supported by the build).
+- **Auto-Update** — updates TgProxy automatically; zapret itself does not auto-update.
 - **App autostart** — launch Zapret Control itself when you sign in.
 - **Replace fakes** — refresh the current fake/bin files.
 - **Save** — saves the settings (the required parameters are applied immediately).
@@ -138,13 +141,14 @@ There are no ready-made Linux or macOS binaries in the release — only sources 
 
 ### Linux
 - **zapret base** — where the zapret base is located and installed from; strategies and service control are taken from there as well.
-- **TgProxy** — install, start/stop, port, autostart (user `systemd`).
+- **TgProxy** — install, start/stop, port, auto-update.
+- **Game Filter / IPSet Filter** — written to the base `conf.env` and IPSet list; a running service is restarted.
 - **App autostart** — adds the app to the user's autostart.
 - **Checks** — a simple site availability check.
 
 ### macOS
-- **TgProxy** — install, start/stop, and autostart (LaunchAgent).
-- **Zapret for macOS** — opens the app for configuring strategies, lists, and IPSet.
+- **TgProxy** — install, start/stop, auto-update, and autostart (LaunchAgent).
+- **Zapret for macOS** — opens the app for configuring strategies, lists, and IPSet; Game Filter/IPSet are not configured in the Zapret Control window.
 - **App autostart** — autostart via LaunchAgent.
 - **Checks** — a simple site availability check.
 
