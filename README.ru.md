@@ -8,7 +8,7 @@
 - **Linux** — приложение из исходников (Python/Tkinter), папка `linux-app/`
 - **macOS** — приложение из исходников (Swift/AppKit), папка `macos-app/`
 
-![Скриншот](docs/app-screenshot.png)
+![Скриншот](docs/app-screenshot-1.3.0.png)
 
 ## Установка
 

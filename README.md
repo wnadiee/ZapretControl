@@ -8,7 +8,7 @@ Application that helps access YouTube, Discord, Roblox, SoundCloud and other sit
 - **Linux** — application built from source (Python/Tkinter), `linux-app/`
 - **macOS** — application built from source (Swift/AppKit), `macos-app/`
 
-![Screenshot](docs/app-screenshot.png)
+![Screenshot](docs/app-screenshot-1.3.0.png)
 
 ## Installation
 
